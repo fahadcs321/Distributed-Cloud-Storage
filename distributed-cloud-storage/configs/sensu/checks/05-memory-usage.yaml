@@ -1,0 +1,28 @@
+---
+# =============================================================================
+# Sensu Check 5/7: High Memory Usage
+# Requirement: "High CPU or memory usage alerts"
+# WARN  when RAM > 80%
+# CRIT  when RAM > 92%
+# =============================================================================
+type: CheckConfig
+api_version: core/v2
+metadata:
+  name: memory-usage-threshold
+  namespace: default
+  labels:
+    category: memory
+spec:
+  command: |
+    MEM=$(free | awk '/^Mem:/ {printf "%.0f", ($3/$2)*100}')
+    if   [ "$MEM" -ge 92 ]; then echo "CRITICAL: memory ${MEM}% on $(hostname)"; exit 2
+    elif [ "$MEM" -ge 80 ]; then echo "WARNING: memory ${MEM}% on $(hostname)";  exit 1
+    else                         echo "OK: memory ${MEM}% on $(hostname)";       exit 0
+    fi
+  subscriptions:
+    - linux
+  interval: 30
+  timeout: 10
+  publish: true
+  handlers:
+    - email-critical

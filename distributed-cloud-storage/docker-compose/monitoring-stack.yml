@@ -1,0 +1,122 @@
+version: '3.8'
+
+# =============================================================================
+# Monitoring stack for distributed cloud storage assignment
+# Runs on the 'monitoring' VM — all components communicate on a shared Docker
+# network and scrape/collect metrics from the Ceph/OSD VMs.
+# =============================================================================
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  prometheus_data: {}
+  grafana_data: {}
+  sensu_data: {}
+  alertmanager_data: {}
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Prometheus — metrics storage backend
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    networks:
+      - monitoring
+
+  # ---------------------------------------------------------------------------
+  # Alertmanager — email/SMS alerts (bonus)
+  # ---------------------------------------------------------------------------
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    restart: unless-stopped
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - monitoring
+
+  # ---------------------------------------------------------------------------
+  # Grafana — dashboards
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=CloudAdmin2026
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-piechart-panel
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/cluster-overview.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring
+
+  # ---------------------------------------------------------------------------
+  # Sensu Go Backend — central event processing for checks
+  # ---------------------------------------------------------------------------
+  sensu-backend:
+    image: sensu/sensu:6.11.0
+    container_name: sensu-backend
+    restart: unless-stopped
+    command: sensu-backend start --log-level info
+    ports:
+      - "3001:3000"    # Sensu web UI (mapped to 3001 to avoid Grafana conflict)
+      - "8080:8080"    # API
+      - "8081:8081"    # Agent WebSocket
+    environment:
+      - SENSU_BACKEND_CLUSTER_ADMIN_USERNAME=admin
+      - SENSU_BACKEND_CLUSTER_ADMIN_PASSWORD=P@ssw0rd!
+      - SENSU_BACKEND_API_URL=http://localhost:8080
+    volumes:
+      - sensu_data:/var/lib/sensu
+    networks:
+      - monitoring
+
+  # ---------------------------------------------------------------------------
+  # node_exporter for the monitoring VM itself
+  # ---------------------------------------------------------------------------
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    networks:
+      - monitoring

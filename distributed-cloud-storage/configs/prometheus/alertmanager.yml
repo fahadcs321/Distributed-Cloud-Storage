@@ -1,0 +1,58 @@
+# =============================================================================
+# Alertmanager configuration — BONUS: email alerts
+# Replace smtp_* values with real SMTP server (or use Mailtrap for demo)
+# =============================================================================
+global:
+  resolve_timeout: 5m
+  smtp_from: 'cloud-storage-alerts@example.com'
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_auth_username: 'your-alert-email@gmail.com'
+  smtp_auth_password: 'your-app-password'     # ← replace with actual Gmail app password
+  smtp_require_tls: true
+
+route:
+  group_by: ['alertname', 'category']
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+  receiver: 'default-email'
+  routes:
+    - match:
+        severity: critical
+      receiver: 'critical-email'
+      continue: true
+    - match:
+        category: raid_degraded
+      receiver: 'storage-team'
+    - match:
+        category: parity_rebuild
+      receiver: 'storage-team'
+
+receivers:
+  - name: 'default-email'
+    email_configs:
+      - to: 'admin@example.com'
+        send_resolved: true
+        headers:
+          Subject: '[Cloud Storage] {{ .Status | toUpper }}: {{ .GroupLabels.alertname }}'
+
+  - name: 'critical-email'
+    email_configs:
+      - to: 'oncall@example.com'
+        send_resolved: true
+        headers:
+          Subject: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+
+  - name: 'storage-team'
+    email_configs:
+      - to: 'storage-team@example.com'
+        send_resolved: true
+        headers:
+          Subject: '💾 RAID Event: {{ .GroupLabels.alertname }}'
+
+inhibit_rules:
+  - source_match:
+      severity: critical
+    target_match:
+      severity: warning
+    equal: ['alertname', 'node']

@@ -1,0 +1,146 @@
+# =============================================================================
+# Prometheus alerting rules for distributed storage
+# Covers every alert category required by the assignment:
+#   1. Node heartbeat (UP/DOWN)
+#   2. Disk usage (>80%, >90%)
+#   3. RAID degraded state
+#   4. High CPU / memory
+#   5. Network latency spikes
+#   6. Storage node unreachable
+#   7. Parity rebuild failure
+# =============================================================================
+groups:
+
+  # ---------------------------------------------------------------------------
+  - name: node_health_alerts
+    rules:
+      - alert: NodeDown
+        expr: up{job="node-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: heartbeat
+        annotations:
+          summary: "Node {{ $labels.node }} is DOWN"
+          description: "Storage node {{ $labels.node }} ({{ $labels.instance }}) has been unreachable for 1 minute."
+
+      - alert: StorageNodeUnreachable
+        expr: up{role="ceph-osd"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          category: unreachable
+        annotations:
+          summary: "OSD storage node {{ $labels.node }} is unreachable"
+          description: "Ceph OSD node not responding — data rebalancing may be triggered."
+
+  # ---------------------------------------------------------------------------
+  - name: disk_usage_alerts
+    rules:
+      - alert: DiskUsageHigh
+        expr: 100 - ((node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} * 100) / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "Disk usage over 80% on {{ $labels.node }}"
+          description: "Filesystem {{ $labels.mountpoint }} on {{ $labels.node }} is at {{ $value | humanize }}% usage."
+
+      - alert: DiskUsageCritical
+        expr: 100 - ((node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} * 100) / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) > 90
+        for: 2m
+        labels:
+          severity: critical
+          category: capacity
+        annotations:
+          summary: "Disk usage over 90% on {{ $labels.node }}"
+          description: "URGENT: Filesystem {{ $labels.mountpoint }} on {{ $labels.node }} is at {{ $value | humanize }}%."
+
+  # ---------------------------------------------------------------------------
+  - name: ceph_raid_alerts
+    rules:
+      - alert: CephClusterDegraded
+        expr: ceph_health_status > 0
+        for: 30s
+        labels:
+          severity: warning
+          category: raid_degraded
+        annotations:
+          summary: "Ceph cluster is not HEALTH_OK"
+          description: "Ceph reports degraded health — possible OSD failure or rebuild in progress."
+
+      - alert: CephOSDDown
+        expr: ceph_osd_up == 0
+        for: 30s
+        labels:
+          severity: critical
+          category: raid_degraded
+        annotations:
+          summary: "Ceph OSD {{ $labels.ceph_daemon }} is DOWN"
+          description: "An OSD (RAID 6 member) has failed. Cluster can still tolerate 1 more failure."
+
+      - alert: ParityRebuildFailed
+        expr: ceph_pg_recovering > 0 and on() ceph_pg_stuck_inactive > 0
+        for: 5m
+        labels:
+          severity: critical
+          category: parity_rebuild
+        annotations:
+          summary: "Ceph parity rebuild is stuck"
+          description: "Placement groups are stuck inactive while recovering — parity rebuild may have failed."
+
+      - alert: RebuildInProgress
+        expr: ceph_pg_recovering > 0
+        for: 0s
+        labels:
+          severity: info
+          category: rebuild_active
+        annotations:
+          summary: "Ceph is rebuilding parity"
+          description: "{{ $value }} placement groups are actively being recovered."
+
+  # ---------------------------------------------------------------------------
+  - name: resource_alerts
+    rules:
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(node) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+          category: cpu
+        annotations:
+          summary: "High CPU on {{ $labels.node }}"
+          description: "CPU usage on {{ $labels.node }} is {{ $value | humanize }}% for 5+ minutes."
+
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          category: memory
+        annotations:
+          summary: "High memory on {{ $labels.node }}"
+          description: "Memory usage on {{ $labels.node }} is {{ $value | humanize }}%."
+
+  # ---------------------------------------------------------------------------
+  - name: network_alerts
+    rules:
+      - alert: NetworkLatencySpike
+        expr: rate(node_network_transmit_packets_dropped_total[2m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+          category: network_latency
+        annotations:
+          summary: "Network packet drops on {{ $labels.node }}"
+          description: "Interface {{ $labels.device }} dropping {{ $value }} pkt/s — latency spike suspected."
+
+      - alert: NetworkInterfaceDown
+        expr: node_network_up{device!~"lo|docker.*|veth.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: network
+        annotations:
+          summary: "Network interface {{ $labels.device }} down on {{ $labels.node }}"

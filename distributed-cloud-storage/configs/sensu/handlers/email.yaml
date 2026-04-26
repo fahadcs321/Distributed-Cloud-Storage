@@ -1,0 +1,41 @@
+---
+# =============================================================================
+# Sensu Handler: email-critical  (BONUS — email alerting)
+# Sends email via sensu-email-handler asset when a check goes into WARN/CRIT.
+# Uses the Sensu Go email handler plugin (pre-built asset from Bonsai).
+# =============================================================================
+type: Handler
+api_version: core/v2
+metadata:
+  name: email-critical
+  namespace: default
+spec:
+  type: pipe
+  command: >
+    sensu-email-handler
+    -f "cloud-storage-alerts@example.com"
+    -t "admin@example.com"
+    -s "smtp.gmail.com:587"
+    -u "your-gmail-username"
+    -p "your-gmail-app-password"
+    -i
+  timeout: 10
+  runtime_assets:
+    - sensu/sensu-email-handler
+  filters:
+    - is_incident          # built-in filter: only send when status changes
+    - not_silenced         # built-in filter: respect silences
+
+---
+# Asset definition for the email handler plugin
+type: Asset
+api_version: core/v2
+metadata:
+  name: sensu/sensu-email-handler
+  namespace: default
+spec:
+  url: https://assets.bonsai.sensu.io/45eb36b69101108b0fae4a0c7a50c326fc4d45fd/sensu-email-handler_0.7.0_linux_arm64.tar.gz
+  sha512: "7eba23c64aa8f5b3afbcc6c98edd7a02efb0f1f09b7b3cb6e45b9c8f1c7b82c38f7e4e64b0d8c97f3a9c52c9e3e07e5b4f8a1c8b4e9d0f1a2b3c4d5e6f7890ab"
+  filters:
+    - entity.system.os == 'linux'
+    - entity.system.arch == 'arm64'

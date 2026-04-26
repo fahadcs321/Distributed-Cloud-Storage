@@ -1,0 +1,28 @@
+---
+# =============================================================================
+# Sensu Check 2/7: Disk Usage Threshold
+# Requirement: "Disk usage threshold alerts (>80% / >90%)"
+# WARN at 80%, CRITICAL at 90% on the root filesystem.
+# =============================================================================
+type: CheckConfig
+api_version: core/v2
+metadata:
+  name: disk-usage-threshold
+  namespace: default
+  labels:
+    category: capacity
+spec:
+  command: |
+    USED=$(df / | awk 'NR==2 {gsub("%",""); print $5}')
+    if   [ "$USED" -ge 90 ]; then echo "CRITICAL: disk usage ${USED}% on $(hostname)"; exit 2
+    elif [ "$USED" -ge 80 ]; then echo "WARNING: disk usage ${USED}% on $(hostname)";  exit 1
+    else                          echo "OK: disk usage ${USED}% on $(hostname)";       exit 0
+    fi
+  subscriptions:
+    - linux
+    - storage
+  interval: 30
+  timeout: 10
+  publish: true
+  handlers:
+    - email-critical

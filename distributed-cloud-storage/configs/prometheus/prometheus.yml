@@ -1,0 +1,79 @@
+# =============================================================================
+# Prometheus configuration for distributed cloud storage cluster
+# The __CEPH_ADMIN_IP__ / __OSD*_IP__ placeholders are substituted by
+# 04-deploy-monitoring.sh before Prometheus starts.
+# =============================================================================
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'cloud-storage-assignment'
+    environment: 'distributed-raid6'
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+
+  # ---------------------------------------------------------------------------
+  # Prometheus itself
+  # ---------------------------------------------------------------------------
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # ---------------------------------------------------------------------------
+  # Ceph cluster metrics (via ceph-mgr Prometheus module)
+  # ---------------------------------------------------------------------------
+  - job_name: 'ceph'
+    honor_labels: true
+    static_configs:
+      - targets: ['__CEPH_ADMIN_IP__:9283']
+        labels:
+          service: 'ceph-cluster'
+
+  # ---------------------------------------------------------------------------
+  # Node exporters on every VM
+  # ---------------------------------------------------------------------------
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets:
+          - '__CEPH_ADMIN_IP__:9100'
+        labels:
+          role: 'ceph-admin'
+          node: 'ceph-admin'
+      - targets:
+          - '__CEPH_OSD1_IP__:9100'
+        labels:
+          role: 'ceph-osd'
+          node: 'ceph-osd1'
+      - targets:
+          - '__CEPH_OSD2_IP__:9100'
+        labels:
+          role: 'ceph-osd'
+          node: 'ceph-osd2'
+      - targets:
+          - '__CEPH_OSD3_IP__:9100'
+        labels:
+          role: 'ceph-osd'
+          node: 'ceph-osd3'
+      - targets:
+          - 'node-exporter:9100'
+        labels:
+          role: 'monitoring'
+          node: 'monitoring'
+
+  # ---------------------------------------------------------------------------
+  # Sensu backend metrics
+  # ---------------------------------------------------------------------------
+  - job_name: 'sensu-backend'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['sensu-backend:8080']
+        labels:
+          service: 'sensu'

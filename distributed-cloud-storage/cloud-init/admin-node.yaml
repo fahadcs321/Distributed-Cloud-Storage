@@ -1,0 +1,59 @@
+#cloud-config
+# Cloud-init for ceph-admin node
+# - Installs Docker (cephadm requires it)
+# - Creates the 'ceph' user with SSH key access
+# - Prepares for cephadm bootstrap
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - wget
+  - ca-certificates
+  - gnupg
+  - lsb-release
+  - chrony
+  - lvm2
+  - python3
+  - jq
+  - htop
+
+runcmd:
+  # Install Docker (cephadm uses containers)
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+
+  # Add cephadm repo (Ubuntu 22.04 / 24.04)
+  - |
+    curl --silent --remote-name --location \
+      https://download.ceph.com/rpm-18.2.4/el9/noarch/cephadm 2>/dev/null \
+      || curl --silent --remote-name --location \
+         https://raw.githubusercontent.com/ceph/ceph/v18.2.4/src/cephadm/cephadm
+  - chmod +x cephadm
+  - mv cephadm /usr/local/bin/
+
+  # Enable chrony for time sync (critical for Ceph)
+  - systemctl enable --now chrony
+
+  # Tune kernel for storage workloads (assignment requirement)
+  - echo 'vm.swappiness=10' >> /etc/sysctl.conf
+  - echo 'net.core.rmem_max=67108864' >> /etc/sysctl.conf
+  - echo 'net.core.wmem_max=67108864' >> /etc/sysctl.conf
+  - echo 'net.ipv4.tcp_rmem=4096 87380 67108864' >> /etc/sysctl.conf
+  - echo 'net.ipv4.tcp_wmem=4096 65536 67108864' >> /etc/sysctl.conf
+  - sysctl -p
+
+  - touch /tmp/cloud-init-done
+
+write_files:
+  - path: /etc/motd
+    content: |
+      =====================================================
+      Ceph Admin Node — Distributed Cloud Storage Assignment
+      =====================================================
+      Roles: MON, MGR, cephadm orchestrator
+      Next: run 02-setup-ceph-cluster.sh from host
+    append: false
+
+final_message: "Ceph admin node is ready. Time: $TIMESTAMP"

@@ -1,0 +1,28 @@
+---
+# =============================================================================
+# Sensu Check 3/7: RAID Degraded State (MicroCeph version)
+# Requirement: "RAID degraded state alert"
+# =============================================================================
+type: CheckConfig
+api_version: core/v2
+metadata:
+  name: ceph-raid-degraded
+  namespace: default
+  labels:
+    category: raid_degraded
+spec:
+  command: |
+    HEALTH=$(sudo microceph.ceph health 2>/dev/null | awk '{print $1}')
+    case "$HEALTH" in
+      HEALTH_OK)   echo "OK: Ceph cluster is healthy"; exit 0 ;;
+      HEALTH_WARN) echo "WARNING: $(sudo microceph.ceph health detail | head -5)"; exit 1 ;;
+      HEALTH_ERR)  echo "CRITICAL: RAID 6 degraded — $(sudo microceph.ceph health detail | head -5)"; exit 2 ;;
+      *)           echo "UNKNOWN: cannot determine Ceph health"; exit 3 ;;
+    esac
+  subscriptions:
+    - ceph-cluster
+  interval: 20
+  timeout: 15
+  publish: true
+  handlers:
+    - email-critical

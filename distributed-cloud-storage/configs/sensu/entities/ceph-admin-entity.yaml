@@ -1,0 +1,19 @@
+---
+# =============================================================================
+# Sensu Entity patch: grants ceph-admin the 'ceph-cluster' subscription so
+# checks 3 (raid-degraded) and 7 (parity-rebuild) run only on that node.
+# Applied by 05-configure-sensu-checks.sh via sensuctl edit.
+# =============================================================================
+type: EntityConfig
+api_version: core/v3
+metadata:
+  name: ceph-admin
+  namespace: default
+spec:
+  entity_class: agent
+  subscriptions:
+    - linux
+    - storage
+    - ceph-cluster
+  deregister: true
+  deregistration: {}

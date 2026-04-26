@@ -1,0 +1,25 @@
+---
+# =============================================================================
+# Sensu Check 1/7: Node Heartbeat
+# Requirement: "Node heartbeat status (UP/DOWN)"
+# Fires WARN if a node hasn't checked in for 30s.
+# =============================================================================
+type: CheckConfig
+api_version: core/v2
+metadata:
+  name: node-heartbeat
+  namespace: default
+  labels:
+    category: heartbeat
+spec:
+  command: echo "Node $(hostname) alive at $(date -Iseconds)"
+  subscriptions:
+    - linux
+  interval: 10
+  timeout: 10
+  publish: true
+  handlers:
+    - email-critical
+  ttl: 30        # mark node DOWN if no check in 30s
+  output_metric_format: nagios_perfdata
+  runtime_assets: []

@@ -1,0 +1,28 @@
+---
+# =============================================================================
+# Sensu Check 4/7: High CPU Usage
+# Requirement: "High CPU or memory usage alerts"
+# WARN  when CPU > 75%
+# CRIT  when CPU > 90%
+# =============================================================================
+type: CheckConfig
+api_version: core/v2
+metadata:
+  name: cpu-usage-threshold
+  namespace: default
+  labels:
+    category: cpu
+spec:
+  command: |
+    CPU=$(top -bn2 -d 0.5 | grep "Cpu(s)" | tail -1 | awk '{printf "%.0f", 100 - $8}')
+    if   [ "$CPU" -ge 90 ]; then echo "CRITICAL: CPU usage ${CPU}% on $(hostname)"; exit 2
+    elif [ "$CPU" -ge 75 ]; then echo "WARNING: CPU usage ${CPU}% on $(hostname)";  exit 1
+    else                         echo "OK: CPU usage ${CPU}% on $(hostname)";       exit 0
+    fi
+  subscriptions:
+    - linux
+  interval: 30
+  timeout: 10
+  publish: true
+  handlers:
+    - email-critical
